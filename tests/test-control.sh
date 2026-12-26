@@ -150,6 +150,22 @@ unit_output=$(systemd-analyze --user verify \
   "$TEST_USER_HOME/.config/systemd/user/omarchy-wallpaper-rotation.timer" 2>&1)
 [[ -z $unit_output ]] || { printf '%s\n' "$unit_output" >&2; exit 1; }
 
+# Preserve shuffle progress when picking an image, including unusual filenames.
+images="$TEST_USER_HOME/.local/state/omarchy/current/theme/backgrounds"
+odd="$images/"$'04-a b_"gold"\nnight.webp'
+touch "$odd" "$images/05-extra.png"
+ln -s "$odd" "$images/06-alias.webp"
+"$control" catalog | jq -e --arg p "$odd" 'length == 5 and any(.[]; .path == $p)' >/dev/null
+"$control" configure mode shuffle
+"$control" next
+queue="$TEST_USER_HOME/.local/state/omarchy/wallpaper-rotation/shuffle.json"
+pick=$(jq -r '.remaining[1]' "$queue")
+expected=$(jq -c 'del(.remaining[1]) | .remaining' "$queue")
+"$control" set "$pick"
+[[ $(jq -c '.remaining' "$queue") == "$expected" ]]
+"$control" next
+[[ $(readlink "$TEST_USER_HOME/.local/state/omarchy/current/background") == "$(jq -r '.[0]' <<<"$expected")" ]]
+
 # Cleanup removes the scheduler but preserves preferences for a reinstall.
 "$control" uninstall
 [[ ! -e $TEST_USER_HOME/.config/systemd/user/omarchy-wallpaper-rotation.timer ]]

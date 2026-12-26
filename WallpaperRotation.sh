@@ -159,38 +159,28 @@ current_background() {
 }
 
 catalog_paths() {
-  local theme current_dir user_dir path resolved
+  local theme current_dir user_dir resolved
   local -A seen=()
-  local paths=()
   theme=$(current_theme)
   current_dir="$OMARCHY_HOME/.local/state/omarchy/current/theme/backgrounds"
   user_dir="$OMARCHY_HOME/.config/omarchy/backgrounds/$theme"
 
-  while IFS= read -r -d '' path; do
-    resolved=$(realpath -m "$path")
+  while IFS= read -r -d '' resolved; do
     [[ -f $resolved && -z ${seen[$resolved]+x} ]] || continue
     seen["$resolved"]=1
-    paths+=("$resolved")
+    printf '%s\0' "$resolved"
   done < <(
     find -L "$current_dir" "$user_dir" -maxdepth 1 -type f \
       \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' \
-         -o -iname '*.bmp' -o -iname '*.webp' \) -print0 2>/dev/null | sort -z
+         -o -iname '*.bmp' -o -iname '*.webp' \) -print0 2>/dev/null | sort -z | xargs -0 -r realpath -zm --
   )
-
-  (( ${#paths[@]} > 0 )) && printf '%s\0' "${paths[@]}"
 }
 
 catalog_json() {
-  local paths=() path name
-  local json='[]'
-  mapfile -d '' -t paths < <(catalog_paths)
-  for path in "${paths[@]}"; do
-    name=$(basename "$path")
-    name=${name%.*}
-    name=${name//[-_.]/ }
-    json=$(jq -c --arg path "$path" --arg name "$name" '. + [{path:$path,name:$name}]' <<<"$json")
-  done
-  printf '%s\n' "$json"
+  # Keep the path order, field order and compact encoding stable for existing queues.
+  catalog_paths | jq -Rsc '
+    split("\u0000") | map(select(length > 0) |
+      {path: ., name: (split("/")[-1] | sub("\\.[^.]*$"; "") | gsub("[-_.]"; " "))})'
 }
 
 reset_shuffle() {
@@ -211,9 +201,8 @@ shuffle_rotate() {
   local i j temporary
 
   catalog=$(catalog_json)
-  mapfile -t all < <(jq -r '.[] | .path | @base64' <<<"$catalog")
+  mapfile -d '' -t all < <(jq -j '.[] | .path, "\u0000"' <<<"$catalog")
   (( ${#all[@]} > 1 )) || return 0
-  for i in "${!all[@]}"; do all[$i]=$(base64 -d <<<"${all[$i]}"); done
 
   signature=$(printf '%s' "$catalog" | sha256sum | cut -d ' ' -f 1)
   theme=$(current_theme)
@@ -227,8 +216,7 @@ shuffle_rotate() {
     saved_signature=$(jq -r '.signature // ""' "$SHUFFLE_FILE")
     saved_theme=$(jq -r '.theme // ""' "$SHUFFLE_FILE")
     if [[ $saved_signature == "$signature" && $saved_theme == "$theme" ]]; then
-      mapfile -t remaining < <(jq -r '.remaining[]? | @base64' "$SHUFFLE_FILE")
-      for i in "${!remaining[@]}"; do remaining[$i]=$(base64 -d <<<"${remaining[$i]}"); done
+      mapfile -d '' -t remaining < <(jq -j '.remaining[]? | ., "\u0000"' "$SHUFFLE_FILE")
     fi
   fi
 
@@ -297,16 +285,27 @@ uninstall_timer() {
 }
 
 set_wallpaper() {
-  local target="$1" catalog
+  local target="$1" catalog resolved theme signature
   [[ -n $target ]] || die 'a wallpaper path is required'
   ensure_config
   exec 9>"$LOCK_FILE"
   flock 9
   catalog=$(catalog_json)
-  jq -e --arg target "$(realpath -m "$target")" 'any(.[]; .path == $target)' <<<"$catalog" >/dev/null \
+  resolved=$(realpath -m "$target")
+  jq -e --arg target "$resolved" 'any(.[]; .path == $target)' <<<"$catalog" >/dev/null \
     || die 'wallpaper is not part of the active theme'
-  "$OMARCHY_BIN" theme bg set "$(realpath -m "$target")"
-  reset_shuffle
+  theme=$(current_theme)
+  "$OMARCHY_BIN" theme bg set "$resolved"
+  # A manual pick counts as seen. Keep the order of the rest of this round.
+  if [[ -f $SHUFFLE_FILE && $(config_value '.mode') == shuffle ]]; then
+    signature=$(printf '%s' "$catalog" | sha256sum | cut -d ' ' -f 1)
+    local queue
+    if queue=$(jq -e --arg path "$resolved" --arg theme "$theme" --arg sig "$signature" '
+      select(.theme == $theme and .signature == $sig and (.remaining | type == "array"))
+      | .remaining -= [$path]' "$SHUFFLE_FILE" 2>/dev/null); then
+      printf '%s\n' "$queue" | atomic_write "$SHUFFLE_FILE"
+    fi
+  fi
   systemctl_user try-restart "$TIMER_NAME" >/dev/null 2>&1 || true
 }
 

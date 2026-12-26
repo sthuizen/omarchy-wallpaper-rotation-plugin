@@ -19,6 +19,7 @@ Item {
   property string currentWallpaper: ""
   property string currentTheme: ""
   property var wallpapers: []
+  property string lastCatalog: ""
   property bool busy: false
   property string lastAction: ""
   property string lastError: ""
@@ -153,12 +154,15 @@ Item {
         return
       }
       try {
-        var entries = JSON.parse(catalogOutput.text || "[]")
+        var raw = catalogOutput.text || "[]"
+        if (raw === root.lastCatalog) return
+        var entries = JSON.parse(raw)
         var result = []
         for (var i = 0; i < entries.length; i++) {
           if (!entries[i].path) continue
           result.push({ path: String(entries[i].path), name: root.wallpaperName(entries[i].path) })
         }
+        root.lastCatalog = raw
         root.wallpapers = result
       } catch (error) {
         root.lastError = "Invalid wallpaper catalog: " + error
@@ -174,7 +178,7 @@ Item {
       root.busy = false
       if (exitCode !== 0) root.lastError = String(actionError.text || "Wallpaper action failed").trim()
       else root.lastError = ""
-      root.refreshAll()
+      root.refreshStatus()
     }
   }
 

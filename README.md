@@ -4,42 +4,37 @@ A native Omarchy Quattro bar plugin for previewing, selecting, and automatically
 
 ![Wallpaper Rotation 1.1.0 displaying all 20 Quattro Sunset wallpapers on a Framework laptop](preview.png)
 
-Actual screenshot from the tested bare-metal installation. The gallery follows
-the active theme; Quattro Sunset is the example shown here.
+The screenshot shows [Quattro Sunset](https://github.com/sthuizen/omarchy-quattro-sunset-theme). The gallery follows the active theme.
 
-The scheduler uses a user-level systemd timer independently of the shell's QML lifetime. Sequential changes delegate directly to Omarchy's supported command:
+## What changed in 1.1.1
 
-```bash
-omarchy theme bg next
-```
+- **Faster previews.** The panel loads images near the visible rows as you scroll. It keeps the existing grid when the wallpaper list is unchanged.
+- **Shuffle remembers manual picks.** If you select a wallpaper in the panel during a shuffle round, the plugin removes that image from the queue and keeps the others in order. The timer starts a full interval from your selection.
+- **Less work per wallpaper.** The controller resolves paths in batches and builds the catalogue in one pass. It reads the shuffle queue without starting a separate decoder for every path.
 
-Shuffle and manual selections use the supported `omarchy theme bg set` command.
+### Performance with 90 wallpapers
+
+On a Framework Laptop 13 (AMD Ryzen 7040 Series) running Omarchy 4.6.3-1, the controller produced the same catalogue and selected the same next wallpaper from a saved [Divine Presence](https://github.com/sthuizen/omarchy-divine-presence-theme) queue.
+
+| Controller operation | 1.1.0 | 1.1.1 |
+| --- | ---: | ---: |
+| Build the wallpaper catalogue | 446 ms | 16 ms |
+| Choose the next shuffled wallpaper and save the queue | 731 ms | 59 ms |
+
+Each figure is the median of seven local runs with the two versions tested in alternating order. The shuffle test restored the same queue before each run and used a stand-in for the desktop command. These timings exclude image rendering and the desktop transition. Results will vary with hardware and collection size.
 
 ## Features
 
-- Sequential or non-repeating shuffled rotation
+- Sequential rotation or a shuffled queue that avoids repeats within a round
 - Configurable intervals from 5 minutes to 24 hours
-- Wallpaper preview and click-to-apply panel
-- Shell restarts and plugin reloads preserve the existing rotation countdown
-- Scheduled runs respect Omarchy's plugin enable/disable state
-- Manual selections restart the full interval
-- Fresh theme and current-wallpaper state on every scheduled run
-- No network access, elevated privileges, or packaged-file changes
+- Clickable previews of the active theme’s wallpapers
+- Shell restarts and plugin reloads preserve the existing countdown
+- Scheduled runs check whether the plugin is enabled and read the current theme and wallpaper
+- No network access, elevated privileges or changes to packaged files during rotation
 
-Checked against Omarchy 4.0.6's plugin validator, enablement rules, and theme
-background commands, plus the [current plugin documentation](https://omarchy.org/manual/shell-plugins/).
-Wallpaper previews cover the image formats supported by the installed background command.
+A user-level systemd timer runs independently of the shell. Sequential rotation uses `omarchy theme bg next`. Shuffle and manual selections use `omarchy theme bg set`.
 
-Bare-metal validation on 26 October 2026 used a Framework Laptop 13 (AMD Ryzen
-7040 Series), Omarchy 4.0.6, and systemd 262.1. The real popup displayed all 20
-Quattro Sunset wallpapers. Native IPC, disable/re-enable, shuffle, manual selection,
-reload deadline preservation, and repeated real timer firings passed. A temporary
-10-second timer override accelerated scheduling checks and was removed afterward;
-the final setting was hourly sequential rotation. Suspend and reboot were not
-exercised during this test.
-
-See the [bare-metal validation report](docs/bare-metal-validation.md) for the
-test scope, outcomes, and timing fix discovered on the laptop.
+See the [changelog](CHANGELOG.md) and the [1.1.0 validation report](docs/bare-metal-validation.md) for earlier timer and recovery tests.
 
 ## Install
 
@@ -122,7 +117,7 @@ omarchy plugin validate .
 ```
 
 The tests use isolated directories and mocked Omarchy/systemd commands. They
-never change the real desktop wallpaper or enable a real timer. Generated unit
+never change the real desktop wallpaper or enable a real timer. They cover manual picks during shuffle, duplicate symlinks and filenames containing spaces, quotes and line breaks. Generated unit
 files are checked with `systemd-analyze --user verify`.
 
 ## License

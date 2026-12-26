@@ -79,6 +79,7 @@ Panel {
       }
 
       Flickable {
+        id: viewport
         anchors.fill: parent
         contentWidth: width
         contentHeight: content.implicitHeight
@@ -130,6 +131,7 @@ Panel {
           }
 
           Flow {
+            id: grid
             Layout.fillWidth: true
             Layout.preferredHeight: root.gridHeight
             spacing: root.cellSpacing
@@ -147,9 +149,14 @@ Panel {
                 color: root.foreground
                 clip: true
 
+                // Preload one extra row above and below the scroll window.
+                readonly property real rowTop: grid.y + y - viewport.contentY
+                readonly property bool nearView: rowTop + height >= -root.cellSize
+                  && rowTop <= viewport.height + root.cellSize
+
                 Image {
                   anchors.fill: parent
-                  source: root.opened ? Util.fileUrl(cell.modelData.path) : ""
+                  source: root.opened && cell.nearView ? Util.fileUrl(cell.modelData.path) : ""
                   sourceSize: Qt.size(256, 256)
                   fillMode: Image.PreserveAspectCrop
                   asynchronous: true

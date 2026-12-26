@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1 — 2026-12-26 — Large wallpaper collections
+
+- Batch path resolution and catalogue generation while keeping existing shuffle queues compatible.
+- Load previews near the visible rows and reuse the grid when the catalogue is unchanged.
+- Preserve shuffle progress after a manual selection in the panel.
+- Test manual selections, duplicate symlinks and unusual filenames.
+
 ## 1.1.0 — 2026-10-26 — Timer lifecycle and recovery
 
 - Preserve the rotation deadline when the shell restarts or plugin code reloads.

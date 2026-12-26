@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "thenailedone.wallpaper-rotation",
   "name": "Wallpaper Rotation",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "sthuizen",
   "license": "MIT",
   "description": "Preview and rotate the active Omarchy theme's wallpapers using the supported theme background commands.",
